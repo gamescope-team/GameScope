@@ -13,6 +13,7 @@ TOP_K = 5
 
 
 def test_retrieval():
+
     print("Loading embedding model...")
 
     embeddings = OllamaEmbeddings(
@@ -27,7 +28,7 @@ def test_retrieval():
         allow_dangerous_deserialization=True
     )
 
-    question = "What gaming platforms are discussed in the documents?"
+    question = "What are the major video game genres and their characteristics?"
 
     print("\nQuestion:", question)
     print("\nSearching for relevant information...")
@@ -40,6 +41,7 @@ def test_retrieval():
     print("\n========== RETRIEVAL RESULTS ==========")
 
     for i, (document, score) in enumerate(results, start=1):
+
         print(f"\nResult {i}")
         print("-" * 50)
 
@@ -55,3 +57,4 @@ def test_retrieval():
 
 if __name__ == "__main__":
     test_retrieval()
+

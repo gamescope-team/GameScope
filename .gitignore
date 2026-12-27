@@ -17,3 +17,6 @@ __pycache__/
 
 # Dataset (download separately from Kaggle)
 data/*.csv
+
+# Python virtual environments
+.venv*/
