@@ -1,5 +1,10 @@
 
-from fastapi import FastAPI, HTTPException
+import csv
+from pathlib import Path
+from functools import lru_cache
+from math import ceil
+
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -25,8 +30,136 @@ app.add_middleware(
 )
 
 
+DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "cleaned_data.csv"
+
+
 class ChatRequest(BaseModel):
     question: str
+
+
+def to_number(value):
+    try:
+        if value is None or str(value).strip() == "":
+            return None
+        return float(value)
+    except (ValueError, TypeError):
+        return None
+
+
+def to_integer(value):
+    number = to_number(value)
+    if number is None:
+        return None
+    if number.is_integer():
+        return int(number)
+    return number
+
+
+@lru_cache(maxsize=1)
+def load_games():
+    if not DATA_FILE.exists():
+        raise HTTPException(
+            status_code=500,
+            detail="The cleaned game dataset could not be found."
+        )
+
+    games = []
+
+    numeric_fields = [
+        "NA_Sales",
+        "EU_Sales",
+        "JP_Sales",
+        "Other_Sales",
+        "Global_Sales",
+        "Critic_Score",
+        "Critic_Count",
+        "User_Score",
+        "User_Count"
+    ]
+
+    with open(DATA_FILE, "r", encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+
+        for row in reader:
+            game = dict(row)
+
+            for field in numeric_fields:
+                game[field] = to_number(game.get(field))
+
+            game["Year_of_Release"] = to_integer(
+                game.get("Year_of_Release")
+            )
+
+            games.append(game)
+
+    return games
+
+
+def apply_filters(
+    games,
+    genre=None,
+    platform=None,
+    year=None,
+    publisher=None,
+    search=None
+):
+    filtered = games
+
+    if genre:
+        filtered = [
+            game for game in filtered
+            if (game.get("Genre") or "").casefold() == genre.casefold()
+        ]
+
+    if platform:
+        filtered = [
+            game for game in filtered
+            if (game.get("Platform") or "").casefold() == platform.casefold()
+        ]
+
+    if year:
+        filtered = [
+            game for game in filtered
+            if str(game.get("Year_of_Release") or "") == str(year).strip()
+        ]
+
+    if publisher:
+        filtered = [
+            game for game in filtered
+            if (game.get("Publisher") or "").casefold() == publisher.casefold()
+        ]
+
+    if search:
+        search_text = search.strip().casefold()
+
+        filtered = [
+            game for game in filtered
+            if search_text in (game.get("Name") or "").casefold()
+            or search_text in (game.get("Publisher") or "").casefold()
+            or search_text in (game.get("Developer") or "").casefold()
+        ]
+
+    return filtered
+
+
+def calculate_sales(games, field):
+    totals = {}
+
+    for game in games:
+        name = (game.get(field) or "").strip()
+        sales = game.get("Global_Sales")
+
+        if name and sales is not None:
+            totals[name] = totals.get(name, 0) + sales
+
+    return [
+        {"name": name, "sales": round(sales, 2)}
+        for name, sales in sorted(
+            totals.items(),
+            key=lambda item: item[1],
+            reverse=True
+        )
+    ]
 
 
 @app.get("/")
@@ -37,6 +170,114 @@ def home():
 @app.get("/health")
 def health_check():
     return {"status": "running"}
+
+
+@app.get("/analytics/summary")
+def analytics_summary():
+    games = load_games()
+
+    return {
+        "total_games": len(games),
+        "global_sales": round(
+            sum(game.get("Global_Sales") or 0 for game in games), 2
+        ),
+        "total_platforms": len({
+            game["Platform"] for game in games if game.get("Platform")
+        }),
+        "total_genres": len({
+            game["Genre"] for game in games if game.get("Genre")
+        }),
+        "total_publishers": len({
+            game["Publisher"] for game in games if game.get("Publisher")
+        })
+    }
+
+@app.get("/filters/options")
+def get_filter_options():
+    games = load_games()
+
+    return {
+        "genres": sorted({
+            game["Genre"]
+            for game in games
+            if game.get("Genre")
+        }),
+        "platforms": sorted({
+            game["Platform"]
+            for game in games
+            if game.get("Platform")
+        }),
+        "publishers": sorted({
+            game["Publisher"]
+            for game in games
+            if game.get("Publisher")
+        }),
+        "years": sorted({
+            str(game["Year_of_Release"])
+            for game in games
+            if game.get("Year_of_Release") is not None
+        }, reverse=True)
+    }
+
+@app.get("/analytics/charts")
+def analytics_charts(
+    genre: str = None,
+    platform: str = None,
+    year: str = None,
+    publisher: str = None,
+    search: str = None
+):
+    games = load_games()
+
+    filtered_games = apply_filters(
+        games,
+        genre,
+        platform,
+        year,
+        publisher,
+        search
+    )
+
+    return {
+        "genre_sales": calculate_sales(filtered_games, "Genre"),
+        "platform_sales": calculate_sales(filtered_games, "Platform")
+    }
+
+
+@app.get("/games")
+def get_games(
+    genre: str = None,
+    platform: str = None,
+    year: str = None,
+    publisher: str = None,
+    search: str = None,
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1, le=100)
+):
+    games = load_games()
+
+    filtered_games = apply_filters(
+        games,
+        genre,
+        platform,
+        year,
+        publisher,
+        search
+    )
+
+    total = len(filtered_games)
+    total_pages = ceil(total / limit) if total else 0
+
+    start = (page - 1) * limit
+    end = start + limit
+
+    return {
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+        "games": filtered_games[start:end]
+    }
 
 
 @app.post("/chat")
