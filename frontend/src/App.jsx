@@ -32,11 +32,16 @@ import {
 } from 'recharts'
 
 import './App.css'
+import Prediction from './pages/Prediction'
+import Chatbot from './pages/Chatbot'
+import About from './pages/About'
 
 const navigation = [
   { label: 'Overview', icon: LayoutDashboard },
   { label: 'Analytics', icon: ChartNoAxesCombined },
   { label: 'Game Library', icon: Library },
+  { label: 'Prediction', icon: TrendingUp },
+  { label: 'Chatbot', icon: Gamepad2 },
   { label: 'About', icon: Info },
 ]
 
@@ -55,6 +60,7 @@ const formatSales = (value) =>
   })
 
 function App() {
+  const [activePage, setActivePage] = useState('Overview')
   const [games, setGames] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -252,9 +258,13 @@ function App() {
                 href="#"
                 key={item.label}
                 className={`nav-item ${
-                  item.label === 'Overview' ? 'active' : ''
+                   activePage === item.label ? 'active' : ''
                 }`}
-                onClick={(event) => event.preventDefault()}
+                onClick={(event) => {
+                   event.preventDefault()
+                   setActivePage(item.label)
+                }}
+                
               >
                 <Icon size={19} />
                 <span>{item.label}</span>
@@ -281,7 +291,7 @@ function App() {
         <header className="topbar">
 
           <div className="breadcrumb">
-            Dashboard / Overview
+            Dashboard / {activePage}
           </div>
 
           <div className="topbar-right">
@@ -302,7 +312,8 @@ function App() {
           </div>
         </header>
 
-        <div className="page-content">
+        {activePage === 'Overview' ? (
+          <div className="page-content">
 
           {/* PAGE HEADING */}
           <section className="page-heading">
@@ -758,9 +769,33 @@ function App() {
           <footer className="dashboard-footer">
             <span>GameScope — Video Game Sales Analysis</span>
             <span>Historical dataset: 1980–2016</span>
-          </footer>
+                    </footer>
 
         </div>
+      ) : activePage === 'Prediction' ? (
+        <div className="page-content">
+          <Prediction />
+        </div>
+      ) : activePage === 'Chatbot' ? (
+        <div className="page-content">
+          <Chatbot />
+        </div>
+      ) : activePage === 'About' ? (
+        <div className="page-content">
+          <About />
+        </div>
+      ) : (
+        <div className="page-content">
+          <div className="page-heading">
+            <div>
+              <h1>{activePage}</h1>
+              <p className="page-subtitle">
+                This section has not been implemented yet.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
       </main>
     </div>
   )
