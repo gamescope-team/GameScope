@@ -4,6 +4,9 @@ from pathlib import Path
 from functools import lru_cache
 from math import ceil
 
+import joblib
+import pandas as pd
+
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -32,10 +35,31 @@ app.add_middleware(
 
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "cleaned_data.csv"
 
+MODEL_FILE = (
+    Path(__file__).resolve().parent
+    / "models"
+    / "global_sales_pipeline.joblib"
+)
+
+
+# =========================
+# REQUEST MODELS
+# =========================
 
 class ChatRequest(BaseModel):
     question: str
 
+
+class PredictionRequest(BaseModel):
+    platform: str
+    genre: str
+    publisher: str
+    year: int
+
+
+# =========================
+# HELPER FUNCTIONS
+# =========================
 
 def to_number(value):
     try:
@@ -54,6 +78,10 @@ def to_integer(value):
         return int(number)
     return number
 
+
+# =========================
+# DATASET LOADING
+# =========================
 
 @lru_cache(maxsize=1)
 def load_games():
@@ -94,6 +122,10 @@ def load_games():
 
     return games
 
+
+# =========================
+# FILTER FUNCTIONS
+# =========================
 
 def apply_filters(
     games,
@@ -162,6 +194,10 @@ def calculate_sales(games, field):
     ]
 
 
+# =========================
+# GENERAL ENDPOINTS
+# =========================
+
 @app.get("/")
 def home():
     return {"message": "Welcome to GameScope API"}
@@ -171,6 +207,10 @@ def home():
 def health_check():
     return {"status": "running"}
 
+
+# =========================
+# DASHBOARD ANALYTICS
+# =========================
 
 @app.get("/analytics/summary")
 def analytics_summary():
@@ -191,6 +231,7 @@ def analytics_summary():
             game["Publisher"] for game in games if game.get("Publisher")
         })
     }
+
 
 @app.get("/filters/options")
 def get_filter_options():
@@ -218,6 +259,7 @@ def get_filter_options():
             if game.get("Year_of_Release") is not None
         }, reverse=True)
     }
+
 
 @app.get("/analytics/charts")
 def analytics_charts(
@@ -280,6 +322,10 @@ def get_games(
     }
 
 
+# =========================
+# CHATBOT / RAG ENDPOINT
+# =========================
+
 @app.post("/chat")
 def chat(request: ChatRequest):
 
@@ -294,3 +340,51 @@ def chat(request: ChatRequest):
     result = ask_question(question)
 
     return result
+
+
+# =========================
+# MACHINE LEARNING PREDICTION
+# =========================
+
+@lru_cache(maxsize=1)
+def load_prediction_pipeline():
+
+    if not MODEL_FILE.exists():
+        raise FileNotFoundError(
+            f"Prediction model not found at: {MODEL_FILE}"
+        )
+
+    return joblib.load(MODEL_FILE)
+
+
+@app.post("/predict")
+def predict_sales(request: PredictionRequest):
+
+    try:
+        pipeline = load_prediction_pipeline()
+
+        input_data = pd.DataFrame([{
+            "Platform": request.platform,
+            "Genre": request.genre,
+            "Publisher": request.publisher,
+            "Year_of_Release": request.year
+        }])
+
+        prediction = pipeline.predict(input_data)[0]
+
+        return {
+            "predicted_global_sales": round(float(prediction), 3),
+            "unit": "million units"
+        }
+
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Prediction failed: {str(error)}"
+        )
