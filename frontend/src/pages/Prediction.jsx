@@ -1,6 +1,10 @@
+
 import { useState } from 'react';
-import { Brain, Info, Sparkles } from 'lucide-react';
+import { Brain, Info, Sparkles, LoaderCircle, TrendingUp } from 'lucide-react';
 import './Pages.css';
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
 function Prediction() {
   const [formData, setFormData] = useState({
@@ -11,6 +15,9 @@ function Prediction() {
   });
 
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [prediction, setPrediction] = useState(null);
+  const [error, setError] = useState('');
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -21,24 +28,69 @@ function Prediction() {
     }));
 
     setMessage('');
+    setError('');
+    setPrediction(null);
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
+    setMessage('');
+    setError('');
+    setPrediction(null);
+
     if (
-      !formData.platform ||
+      !formData.platform.trim() ||
       !formData.genre ||
-      !formData.publisher ||
+      !formData.publisher.trim() ||
       !formData.year
     ) {
       setMessage('Please complete all fields before continuing.');
       return;
     }
 
-    setMessage(
-      'Your inputs are ready. Prediction API integration will be connected in Phase 9.'
-    );
+    const year = Number(formData.year);
+
+    if (!Number.isInteger(year) || year < 1970 || year > 2030) {
+      setMessage('Please enter a valid release year between 1970 and 2030.');
+      return;
+    }
+
+    const requestData = {
+      platform: formData.platform.trim(),
+      genre: formData.genre,
+      publisher: formData.publisher.trim(),
+      year: year,
+    };
+
+    try {
+      setLoading(true);
+
+      const response = await fetch(`${API_BASE_URL}/predict`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(requestData),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || 'Unable to generate prediction. Please try again.'
+        );
+      }
+
+      setPrediction(data);
+    } catch (err) {
+      setError(
+        err.message ||
+        'Could not connect to the prediction server. Please check that the backend is running.'
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -77,9 +129,10 @@ function Prediction() {
                 id="platform"
                 name="platform"
                 type="text"
-                placeholder="e.g. PS4, Xbox 360, PC"
+                placeholder="e.g. PS4, X360, PC"
                 value={formData.platform}
                 onChange={handleChange}
+                required
               />
             </div>
 
@@ -90,6 +143,7 @@ function Prediction() {
                 name="genre"
                 value={formData.genre}
                 onChange={handleChange}
+                required
               >
                 <option value="">Select genre</option>
                 <option value="Action">Action</option>
@@ -116,6 +170,7 @@ function Prediction() {
                 placeholder="Enter publisher name"
                 value={formData.publisher}
                 onChange={handleChange}
+                required
               />
             </div>
 
@@ -130,13 +185,27 @@ function Prediction() {
                 placeholder="e.g. 2015"
                 value={formData.year}
                 onChange={handleChange}
+                required
               />
             </div>
           </div>
 
-          <button type="submit" className="primary-button">
-            <Brain size={17} />
-            Prepare Prediction
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={loading}
+          >
+            {loading ? (
+              <>
+                <LoaderCircle size={17} className="chat-loading-icon" />
+                Generating Prediction...
+              </>
+            ) : (
+              <>
+                <Brain size={17} />
+                Predict Global Sales
+              </>
+            )}
           </button>
         </form>
 
@@ -144,6 +213,13 @@ function Prediction() {
           <div className="page-notice">
             <Info size={19} />
             <p>{message}</p>
+          </div>
+        )}
+
+        {error && (
+          <div className="page-notice">
+            <Info size={19} />
+            <p>{error}</p>
           </div>
         )}
       </div>
@@ -155,21 +231,49 @@ function Prediction() {
           </div>
           <div>
             <h2>Prediction Results</h2>
-            <p>Your model prediction will appear here.</p>
+            <p>Your trained Random Forest model's prediction.</p>
           </div>
         </div>
 
-        <div className="empty-result">
-          <div className="empty-result-icon">
-            <Sparkles size={25} />
+        {prediction ? (
+          <div className="prediction-result">
+            <div className="empty-result-icon">
+              <TrendingUp size={25} />
+            </div>
+
+            <h3>Estimated Global Sales</h3>
+
+            <div className="prediction-value">
+              {Number(prediction.predicted_global_sales).toFixed(3)}
+            </div>
+
+            <span className="status-label">
+              {prediction.unit || 'million units'}
+            </span>
+
+            <p>
+              This estimate was generated by the trained machine learning
+              pipeline using the game details you provided.
+            </p>
           </div>
-          <h3>No prediction available yet</h3>
-          <p>
-            The trained model will provide the estimated global sales after
-            the prediction API is connected.
-          </p>
-          <span className="status-label">API integration pending</span>
-        </div>
+        ) : (
+          <div className="empty-result">
+            <div className="empty-result-icon">
+              <Sparkles size={25} />
+            </div>
+
+            <h3>No prediction available yet</h3>
+
+            <p>
+              Enter the game details above and submit the form to receive
+              an estimated global sales prediction.
+            </p>
+
+            <span className="status-label">
+              Ready for prediction
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
