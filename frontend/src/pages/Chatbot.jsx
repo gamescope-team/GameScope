@@ -1,5 +1,6 @@
 
 import { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import {
   Bot,
   Send,
@@ -30,7 +31,6 @@ function Chatbot() {
 
     const messageId = Date.now();
 
-    // Display the user's question immediately.
     setMessages((previous) => [
       ...previous,
       {
@@ -67,7 +67,6 @@ function Chatbot() {
         throw new Error('The backend returned an unexpected response.');
       }
 
-      // Display the actual RAG answer and retrieved sources.
       setMessages((previous) => [
         ...previous,
         {
@@ -157,7 +156,15 @@ function Chatbot() {
                     {message.role === 'user' ? 'You' : 'GameScope AI'}
                   </span>
 
-                  <p>{message.text}</p>
+                  {message.role === 'assistant' ? (
+                    <div className="markdown-answer">
+                      <ReactMarkdown>
+                        {message.text}
+                      </ReactMarkdown>
+                    </div>
+                  ) : (
+                    <p>{message.text}</p>
+                  )}
 
                   {message.role === 'assistant' &&
                     message.sources?.length > 0 && (
