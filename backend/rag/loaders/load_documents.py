@@ -1,10 +1,34 @@
 
 from pathlib import Path
+import re
+
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_core.documents import Document
 
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 DOCUMENTS_FOLDER = PROJECT_ROOT / "documents"
+
+
+# Correct known spelling errors found during PDF text extraction.
+SPELLING_CORRECTIONS = {
+    "recommed": "recommend",
+    "oriantate": "orientate",
+    "physcial": "physical",
+    "naviagte": "navigate"
+}
+
+
+def clean_pdf_text(text):
+    for incorrect, correct in SPELLING_CORRECTIONS.items():
+        text = re.sub(
+            rf"\b{incorrect}\b",
+            correct,
+            text,
+            flags=re.IGNORECASE
+        )
+
+    return text
 
 
 def load_all_pdfs():
@@ -24,6 +48,10 @@ def load_all_pdfs():
         documents = loader.load()
 
         for document in documents:
+            document.page_content = clean_pdf_text(
+                document.page_content
+            )
+
             document.metadata["source"] = pdf_path.name
 
         all_documents.extend(documents)

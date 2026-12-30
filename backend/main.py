@@ -9,8 +9,7 @@ import pandas as pd
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-
+from pydantic import BaseModel, Field
 from backend.rag.rag_pipeline import ask_question
 
 
@@ -54,7 +53,7 @@ class PredictionRequest(BaseModel):
     platform: str
     genre: str
     publisher: str
-    year: int
+    year: int = Field(ge=1970, le=2030)
 
 
 # =========================
