@@ -1,0 +1,23 @@
+Test ID,Feature,Expected Result,Actual Result,Status
+KPI-01,Total Games,16717,16717,Pass
+KPI-02,Global Sales,8917.88,8917.88,Pass
+KPI-03,Unique Platforms,31,31,Pass
+KPI-04,Unique Genres,12,12,Pass
+KPI-05,Unique Publishers,580,580,Pass
+FIL-01,Genre filter Sports,2348 games,2348 games,Pass
+FIL-02,Platform filter PS4,393 games,393 games,Pass
+FIL-03,Year filter 2009,1426 games,1426 games,Pass
+FIL-04,Publisher filter Electronic Arts,1356 games,1356 games,Pass
+FIL-05,Sports and PS4 filters,46 games,46 games,Pass
+FIL-06,Sports PS4 and 2009 filters,0 games,0 games,Pass
+GEN-01,Global Sales by Genre,CSV sales totals,Chart values match,Pass
+GEN-02,Top 10 Platforms,Top 10 sales ranking,Chart values match,Pass
+TAB-01,Game table search Mario,Relevant Mario games,Relevant games displayed,Pass
+TAB-02,Empty search results,Empty state without crash,Empty state displayed,Pass
+API-01,Analytics summary,HTTP 200,HTTP 200,Pass
+API-02,Invalid page 0,HTTP 422,HTTP 422,Pass
+API-03,Invalid limit 101,HTTP 422,HTTP 422,Pass
+API-04,Valid prediction,HTTP 200 and numeric prediction,Valid prediction returned,Pass
+API-05,Invalid prediction year,HTTP 422,HTTP 422,Pass
+API-06,Missing publisher,HTTP 422,HTTP 422,Pass
+API-07,Unseen platform category,HTTP 200 and numeric prediction,Prediction returned,Pass
