@@ -1,24 +1,31 @@
-
-
+﻿
 from pathlib import Path
+import os
 import re
 import time
-import ollama
+from functools import lru_cache
 
-from langchain_ollama import OllamaEmbeddings
+from dotenv import load_dotenv
+from groq import Groq
+
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-VECTORSTORE_PATH = PROJECT_ROOT / "backend" / "rag" / "vectorstore"
 
-EMBEDDING_MODEL = "nomic-embed-text"
-GENERATION_MODEL = "qwen2.5:1.5b"
+VECTORSTORE_PATH = (
+    PROJECT_ROOT / "backend" / "rag" / "vectorstore_hf"
+)
+
+load_dotenv(PROJECT_ROOT / ".env")
+
+EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
+GENERATION_MODEL = "openai/gpt-oss-120b"
 
 TOP_K = 15
 RELEVANCE_THRESHOLD = 0.65
 
-# The knowledge documents contain projections up to 2030.
 LATEST_SUPPORTED_PROJECTION_YEAR = 2030
 
 NO_INFORMATION_ANSWER = (
@@ -29,20 +36,30 @@ NO_INFORMATION_ANSWER = (
 )
 
 
+@lru_cache(maxsize=1)
 def load_vectorstore():
-    print("Loading embedding model...")
+    print("Loading BGE embedding model...")
 
-    embeddings = OllamaEmbeddings(
-        model=EMBEDDING_MODEL
+    embeddings = HuggingFaceEmbeddings(
+        model_name=EMBEDDING_MODEL,
+        model_kwargs={"device": "cpu"},
+        encode_kwargs={"normalize_embeddings": True}
     )
 
-    print("Loading FAISS database...")
+    print("Loading BGE FAISS database...")
+
+    if not VECTORSTORE_PATH.exists():
+        raise FileNotFoundError(
+            f"FAISS database not found: {VECTORSTORE_PATH}"
+        )
 
     vectorstore = FAISS.load_local(
         str(VECTORSTORE_PATH),
         embeddings,
         allow_dangerous_deserialization=True
     )
+
+    print("BGE FAISS database loaded successfully.")
 
     return vectorstore
 
@@ -88,7 +105,13 @@ def retrieve_documents(vectorstore, question):
     preferred_source = None
 
     for source, keywords in source_routes.items():
-        if any(keyword in question_lower for keyword in keywords):
+        if any(
+            re.search(
+                rf"(?<!\w){re.escape(keyword)}(?!\w)",
+                question_lower
+            )
+            for keyword in keywords
+        ):
             preferred_source = source
             break
 
@@ -138,14 +161,6 @@ def prepare_context(documents):
 
 
 def requires_future_prediction_refusal(question):
-    """
-    Detect requests for specific future outcomes that the
-    available documents cannot establish.
-
-    This is a conservative guard for future game rankings,
-    sales quantities and platform-specific sales predictions.
-    """
-
     question_lower = question.lower()
 
     years = re.findall(r"\b(?:19|20)\d{2}\b", question_lower)
@@ -208,9 +223,18 @@ def requires_future_prediction_refusal(question):
 
 
 def generate_answer(question, context):
-    print("\nGenerating answer...")
+    print("\nGenerating answer using Groq...")
 
-    response = ollama.chat(
+    api_key = os.getenv("GROQ_API_KEY")
+
+    if not api_key:
+        raise ValueError(
+            "GROQ_API_KEY was not found in the project .env file."
+        )
+
+    client = Groq(api_key=api_key)
+
+    response = client.chat.completions.create(
         model=GENERATION_MODEL,
 
         messages=[
@@ -227,9 +251,9 @@ def generate_answer(question, context):
                     "directly supports that claim. "
                     "Do not combine unrelated statistics to create "
                     "a new prediction or conclusion. "
-                    "In particular, never interpret market revenue, "
-                    "subscription numbers or industry projections as "
-                    "individual game sales or copies sold. "
+                    "Never interpret market revenue, subscription numbers "
+                    "or industry projections as individual game sales "
+                    "or copies sold. "
                     "If the context does not contain the requested "
                     "information, clearly say that it is unavailable. "
                     "Do not guess or make a likely-sounding prediction. "
@@ -256,13 +280,16 @@ def generate_answer(question, context):
             }
         ],
 
-        options={
-            "temperature": 0,
-            "num_predict": 400
-        }
+        temperature=0,
+        max_completion_tokens=1200
     )
 
-    return response["message"]["content"]
+    answer = response.choices[0].message.content
+
+    if not answer:
+        raise ValueError("Groq returned an empty answer.")
+
+    return answer.strip()
 
 
 def create_genre_chart_answer(question):
@@ -409,24 +436,11 @@ def ask_question(question):
     try:
         total_start = time.perf_counter()
 
-        start = time.perf_counter()
-        vectorstore = load_vectorstore()
-        print(f"\nLoading time: {time.perf_counter() - start:.2f} seconds")
-
-        start = time.perf_counter()
-        documents = retrieve_documents(vectorstore, question)
-        print(f"Retrieval time: {time.perf_counter() - start:.2f} seconds")
-
-        # Refuse unsupported future predictions before generation.
+        # Reject unsupported future predictions before retrieval.
         if requires_future_prediction_refusal(question):
             print(
                 "\nAnswerability check: "
                 "Unsupported future prediction detected."
-            )
-
-            print(
-                f"\nTotal processing time: "
-                f"{time.perf_counter() - total_start:.2f} seconds"
             )
 
             return {
@@ -435,11 +449,24 @@ def ask_question(question):
                 "sources": []
             }
 
+        start = time.perf_counter()
+        vectorstore = load_vectorstore()
+
+        print(
+            f"\nLoading time: "
+            f"{time.perf_counter() - start:.2f} seconds"
+        )
+
+        start = time.perf_counter()
+        documents = retrieve_documents(vectorstore, question)
+
+        print(
+            f"Retrieval time: "
+            f"{time.perf_counter() - start:.2f} seconds"
+        )
+
         if not documents:
-            print(
-                f"\nTotal processing time: "
-                f"{time.perf_counter() - total_start:.2f} seconds"
-            )
+            print("Answerability check: No relevant documents found.")
 
             return {
                 "question": question,
@@ -468,11 +495,6 @@ def ask_question(question):
         ):
             answer = create_platform_answer(question)
 
-            print(
-                f"\nTotal processing time: "
-                f"{time.perf_counter() - total_start:.2f} seconds"
-            )
-
             return {
                 "question": question,
                 "answer": answer,
@@ -491,27 +513,26 @@ def ask_question(question):
         ):
             answer = create_genre_chart_answer(question)
 
-            print(
-                f"\nTotal processing time: "
-                f"{time.perf_counter() - total_start:.2f} seconds"
-            )
-
             return {
                 "question": question,
                 "answer": answer,
                 "sources": build_sources(documents)
             }
 
-        # Other supported questions are answered by the local model.
+        # Other supported questions are answered by Groq.
         context = prepare_context(documents)
 
-        print("\n========== ACTUAL CONTEXT SENT TO MODEL ==========")
+        print("\n========== ACTUAL CONTEXT SENT TO GROQ ==========")
         print(context)
         print("========== END OF CONTEXT ==========")
 
         start = time.perf_counter()
         answer = generate_answer(question, context)
-        print(f"Generation time: {time.perf_counter() - start:.2f} seconds")
+
+        print(
+            f"Generation time: "
+            f"{time.perf_counter() - start:.2f} seconds"
+        )
 
         print(
             f"\nTotal processing time: "
@@ -531,8 +552,8 @@ def ask_question(question):
             "question": question,
             "answer": (
                 "The assistant could not process your question. "
-                "Please check that Ollama is running and the required "
-                "models and FAISS database are available."
+                "Please check that the BGE embedding model, FAISS "
+                "database and Groq API configuration are available."
             ),
             "sources": []
         }
@@ -556,3 +577,7 @@ if __name__ == "__main__":
         print(f"Page: {source['page']}")
         print(f"Snippet: {source['snippet']}")
         print(f"Distance: {source['distance']}")
+
+
+
+
