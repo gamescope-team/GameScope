@@ -192,11 +192,6 @@ function App() {
     }
   }, [])
 
-  // Return to the first page whenever a filter changes.
-  useEffect(() => {
-    setCurrentPage(1)
-  }, [search, genre, platform, publisher, year])
-
   // Fetch charts whenever the selected filters change.
   useEffect(() => {
     let active = true
@@ -660,9 +655,10 @@ function App() {
                     type="text"
                     placeholder="Search game by name..."
                     value={search}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setSearch(event.target.value)
-                    }
+                      setCurrentPage(1)
+                    }}
                   />
                 </div>
 
@@ -676,9 +672,10 @@ function App() {
 
                   <select
                     value={genre}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setGenre(event.target.value)
-                    }
+                      setCurrentPage(1)
+                    }}
                     disabled={optionsLoading}
                   >
                     <option value="All">All Genres</option>
@@ -692,9 +689,10 @@ function App() {
 
                   <select
                     value={platform}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setPlatform(event.target.value)
-                    }
+                      setCurrentPage(1)
+                    }}
                     disabled={optionsLoading}
                   >
                     <option value="All">All Platforms</option>
@@ -708,9 +706,10 @@ function App() {
 
                   <select
                     value={publisher}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setPublisher(event.target.value)
-                    }
+                      setCurrentPage(1)
+                    }}
                     disabled={optionsLoading}
                   >
                     <option value="All">All Publishers</option>
@@ -724,9 +723,10 @@ function App() {
 
                   <select
                     value={year}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setYear(event.target.value)
-                    }
+                      setCurrentPage(1)
+                    }}
                     disabled={optionsLoading}
                   >
                     <option value="All">All Years</option>

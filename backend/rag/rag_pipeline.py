@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import re
 import time
+import logging
 from functools import lru_cache
 
 from dotenv import load_dotenv
@@ -11,6 +12,7 @@ from groq import Groq
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 
+logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -102,7 +104,7 @@ def retrieve_documents(vectorstore, question):
         ]
     }
 
-    preferred_source = None
+    preferred_sources = []
 
     for source, keywords in source_routes.items():
         if any(
@@ -112,17 +114,10 @@ def retrieve_documents(vectorstore, question):
             )
             for keyword in keywords
         ):
-            preferred_source = source
-            break
+            preferred_sources.append(source)
 
-    if preferred_source:
-        results = [
-            (document, float(score))
-            for document, score in results
-            if document.metadata.get("source") == preferred_source
-        ]
-
-        print("Selected knowledge source:", preferred_source)
+    if preferred_sources:
+        print("Relevant knowledge areas:", preferred_sources)
 
     relevant_documents = [
         (document, float(score))
@@ -545,8 +540,8 @@ def ask_question(question):
             "sources": build_sources(documents)
         }
 
-    except Exception as error:
-        print("\nRAG pipeline error:", error)
+    except Exception:
+        logger.exception("RAG pipeline failed while processing a question.")
 
         return {
             "question": question,
@@ -557,6 +552,8 @@ def ask_question(question):
             ),
             "sources": []
         }
+
+        
 
 
 if __name__ == "__main__":
