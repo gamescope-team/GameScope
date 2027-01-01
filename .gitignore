@@ -20,3 +20,6 @@ data/*.csv
 
 # Python virtual environments
 .venv*/
+
+# Include the cleaned dataset required by the backend
+!data/cleaned_data.csv
