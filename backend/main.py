@@ -1,5 +1,6 @@
 
 import csv
+import re
 from pathlib import Path
 from functools import lru_cache
 from math import ceil
@@ -195,6 +196,117 @@ def calculate_sales(games, field):
 
 
 # =========================
+# DATASET CHATBOT HELPERS
+# =========================
+
+def get_dataset_sales_answer(question):
+    question_lower = question.casefold()
+
+    # Identify which dataset column the user is asking about.
+    dimensions = {
+        "genre": "Genre",
+        "genres": "Genre",
+        "platform": "Platform",
+        "platforms": "Platform",
+        "publisher": "Publisher",
+        "publishers": "Publisher"
+    }
+
+    field = None
+
+    for keyword, column in dimensions.items():
+        if re.search(r"\b" + keyword + r"\b", question_lower):
+            field = column
+            break
+
+    # Only handle questions specifically about sales.
+    sales_keywords = ["sales", "global_sales", "global sales"]
+
+    if not field or not any(
+        keyword in question_lower for keyword in sales_keywords
+    ):
+        return None
+
+    results = calculate_sales(load_games(), field)
+
+    if not results:
+        return {
+            "question": question,
+            "answer": "No sales information was found for this category in the GameScope dataset.",
+            "sources": [{
+                "source": "GameScope cleaned dataset",
+                "page": "N/A",
+                "snippet": "No matching sales records were found."
+            }]
+        }
+
+    # Identify whether the user wants the highest or lowest result.
+    lowest_keywords = [
+        "lowest", "least", "smallest", "worst-selling",
+        "worst selling", "minimum", "minimum sales"
+    ]
+
+    highest_keywords = [
+        "highest", "most", "largest", "best-selling",
+        "best selling", "maximum", "maximum sales"
+    ]
+
+    is_lowest = any(
+        keyword in question_lower for keyword in lowest_keywords
+    )
+
+    is_highest = any(
+        keyword in question_lower for keyword in highest_keywords
+    )
+
+    if is_lowest:
+        selected = results[-1]
+
+        answer = (
+            f"The {selected['name']} {field.lower()} has the lowest "
+            f"total global sales in the GameScope dataset, at "
+            f"{selected['sales']:,.2f} million units."
+        )
+
+    elif is_highest:
+        selected = results[0]
+
+        answer = (
+            f"The {selected['name']} {field.lower()} has the highest "
+            f"total global sales in the GameScope dataset, at "
+            f"{selected['sales']:,.2f} million units."
+        )
+
+    else:
+        top_results = results[:5]
+
+        answer_lines = [
+            f"{index}. {item['name']}: {item['sales']:,.2f} million units"
+            for index, item in enumerate(top_results, start=1)
+        ]
+
+        answer = (
+            f"Here are the top {len(top_results)} "
+            f"{field.lower()} categories by total global sales "
+            f"in the GameScope dataset:\n"
+            + "\n".join(answer_lines)
+        )
+
+    return {
+        "question": question,
+        "answer": answer,
+        "sources": [{
+            "source": "GameScope cleaned dataset (data/cleaned_data.csv)",
+            "page": "N/A",
+            "snippet": (
+                f"Global_Sales values were summed and grouped by {field}, "
+                "then ranked by total sales."
+            )
+        }]
+    }
+
+
+# =========================
 # GENERAL ENDPOINTS
 # =========================
 
@@ -337,6 +449,13 @@ def chat(request: ChatRequest):
             detail="Question cannot be empty."
         )
 
+    # First check whether this is a dataset-based sales question.
+    dataset_answer = get_dataset_sales_answer(question)
+
+    if dataset_answer is not None:
+        return dataset_answer
+
+    # If it is not a dataset sales question, use the existing RAG pipeline.
     result = ask_question(question)
 
     return result
